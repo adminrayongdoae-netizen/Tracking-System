@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบติดตามและเร่งรัดการเบิกจ่ายงบประมาณ - สำนักงานเกษตรจังหวัดระยอง</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Sarabun', sans-serif; background-color: #f3f6f4; }
+    .tab-active { border-bottom: 3px solid #15803d; color: #15803d; font-weight: 700; }
+  </style>
+</head>
+<body class="text-slate-800">
+
+  <!-- ส่วนหัวระบบ -->
+  <header class="bg-gradient-to-r from-green-800 to-emerald-700 text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row justify-between items-center gap-4">
+      <div>
+        <h1 class="text-xl md:text-2xl font-bold flex items-center gap-2">
+          📊 ระบบติดตามและเร่งรัดการเบิกจ่ายงบประมาณ (ปีงบประมาณ พ.ศ. 2570)
+        </h1>
+        <p class="text-green-100 text-sm">สำนักงานเกษตรจังหวัดระยอง | อัปเดตข้อมูลอัตโนมัติเมื่อเลือกไฟล์ Excel ฉบับล่าสุด</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <label class="cursor-pointer bg-white text-green-800 hover:bg-green-50 font-semibold px-4 py-2 rounded-lg shadow transition flex items-center gap-2">
+          <span>📂 อัปเดตไฟล์ Excel (.xlsx)</span>
+          <input type="file" id="excelInput" accept=".xlsx,.xls" class="hidden" />
+        </label>
+        <button id="exportBtn" class="bg-amber-400 hover:bg-amber-300 text-slate-900 font-semibold px-4 py-2 rounded-lg shadow transition">
+          📥 ส่งออกรายงานสรุป
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- แถบสถานะข้อมูล -->
+  <div class="max-w-7xl mx-auto px-4 mt-4">
+    <div id="statusBanner" class="bg-blue-50 border border-blue-200 text-blue-800 px-4 py-2.5 rounded-lg text-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+      <span>ℹ️ กำลังแสดงข้อมูลตั้งต้นจากไฟล์ <b>เร่งรัดเบิกจ่าย 70 รวมแผน แก้ไข.xlsx</b> — กดปุ่ม <b>"อัปเดตไฟล์ Excel (.xlsx)"</b> มุมขวาบนเมื่อมีการแก้ไขยอดในไฟล์ Excel</span>
+      <span id="lastUpdated" class="text-xs font-medium bg-blue-100 px-2.5 py-1 rounded whitespace-nowrap">ข้อมูลตั้งต้น</span>
+    </div>
+  </div>
+
+  <!-- เนื้อหาหลัก -->
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- การ์ดสรุปตัวเลขสำคัญ (KPIs) -->
+    <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <div class="text-sm text-slate-500 font-medium">งบประมาณสุทธิรวม (GFMIS)</div>
+        <div id="kpiTotalBudget" class="text-2xl font-bold text-slate-800 mt-1">5,899,797.00 ฿</div>
+        <div class="text-xs text-slate-400 mt-2">งบบุคลากร + งบดำเนินงาน + งบลงทุน</div>
+      </div>
+
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <div class="text-sm text-slate-500 font-medium">ผลการเบิกจ่ายจริง</div>
+        <div id="kpiDisbursed" class="text-2xl font-bold text-emerald-700 mt-1">1,330,861.43 ฿</div>
+        <div id="kpiDisbursedPct" class="text-xs font-semibold text-emerald-600 mt-2">คิดเป็นร้อยละ 22.56%</div>
+      </div>
+
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <div class="text-sm text-slate-500 font-medium">ผลการใช้จ่ายรวม (เบิกจ่าย + PO)</div>
+        <div id="kpiCommitted" class="text-2xl font-bold text-blue-700 mt-1">1,578,659.93 ฿</div>
+        <div id="kpiCommittedPct" class="text-xs font-semibold text-blue-600 mt-2">คิดเป็นร้อยละ 26.76% (ใบสั่งซื้อ/PO: 247,798.50 ฿)</div>
+      </div>
+
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <div class="text-sm text-slate-500 font-medium">งบประมาณคงเหลือ</div>
+        <div id="kpiRemaining" class="text-2xl font-bold text-amber-600 mt-1">4,321,137.07 ฿</div>
+        <div id="kpiRemainingPct" class="text-xs text-slate-500 mt-2">คงเหลือรอการก่อหนี้/เบิกจ่าย 73.24%</div>
+      </div>
+    </section>
+
+    <!-- แท็บสลับมุมมอง -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="flex flex-wrap border-b border-slate-200 bg-slate-50 px-4">
+        <button onclick="switchTab('tab-gfmis')" id="btn-tab-gfmis" class="px-5 py-3.5 text-sm tab-active transition">
+          📑 ภาพรวมตามแผนงาน/โครงการ (GFMIS 70)
+        </button>
+        <button onclick="switchTab('tab-dept')" id="btn-tab-dept" class="px-5 py-3.5 text-sm text-slate-600 hover:text-green-700 transition">
+          🏢 ผลการเบิกจ่ายรายหน่วยงาน/อำเภอ (ตัวชี้วัด ครั้งที่ 1)
+        </button>
+        <button onclick="switchTab('tab-chart')" id="btn-tab-chart" class="px-5 py-3.5 text-sm text-slate-600 hover:text-green-700 transition">
+          📈 กราฟวิเคราะห์เปรียบเทียบแผน-ผล
+        </button>
+      </div>
+
+      <!-- แท็บ 1: ภาพรวมตามแผนงาน/โครงการ (GFMIS 70) -->
+      <div id="tab-gfmis" class="p-5 space-y-4">
+        <div class="flex flex-col md:flex-row justify-between gap-3">
+          <input type="text" id="searchProject" placeholder="🔍 ค้นหารหัสย่อ (เช่น P2.3.1), รหัสงบประมาณ หรือชื่อโครงการ..."
+            class="w-full md:w-96 px-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-600" />
+          <select id="filterStatus" class="px-4 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+            <option value="all">แสดงทุกรายการ</option>
+            <option value="zero">ยังไม่เบิกจ่าย/ก่อหนี้ (0%)</option>
+            <option value="low">ใช้จ่ายต่ำกว่า 30%</option>
+            <option value="high">ใช้จ่ายตั้งแต่ 30% ขึ้นไป</option>
+          </select>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left border-collapse">
+            <thead>
+              <tr class="bg-green-50 text-green-900 border-b border-green-200">
+                <th class="py-3 px-3">รหัสย่อ</th>
+                <th class="py-3 px-3">รหัสงบประมาณ</th>
+                <th class="py-3 px-3">โครงการ / กิจกรรม</th>
+                <th class="py-3 px-3 text-right">งบสุทธิ (บาท)</th>
+                <th class="py-3 px-3 text-right">ใบสั่งซื้อ/สัญญา (PO)</th>
+                <th class="py-3 px-3 text-right">เบิกจ่ายแล้ว</th>
+                <th class="py-3 px-3 text-right">งบคงเหลือ</th>
+                <th class="py-3 px-3 text-center">ความคืบหน้า</th>
+              </tr>
+            </thead>
+            <tbody id="gfmisTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- แท็บ 2: ผลการเบิกจ่ายรายหน่วยงาน/อำเภอ -->
+      <div id="tab-dept" class="p-5 space-y-4 hidden">
+        <div class="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-2 rounded-lg text-xs">
+          📌 แสดงผลการใช้จ่ายโครงการตามตัวชี้วัด ครั้งที่ 1 (ปีงบประมาณ พ.ศ. 2570) เปรียบเทียบกับ <b>แผนไตรมาส 1</b> จากชีต <code>ผลการเบิกจ่าย 28</code>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-800 border-b border-slate-300">
+                <th class="py-3 px-3 text-center">ลำดับ</th>
+                <th class="py-3 px-3">หน่วยงาน / สำนักงานเกษตรอำเภอ</th>
+                <th class="py-3 px-3 text-right">งบที่ได้รับ (บาท)</th>
+                <th class="py-3 px-3 text-right">แผนไตรมาส 1 (บาท)</th>
+                <th class="py-3 px-3 text-right">ผลใช้จ่าย (PO + เบิกจ่าย)</th>
+                <th class="py-3 px-3 text-right">ร้อยละใช้จ่าย</th>
+                <th class="py-3 px-3 text-right">ต่ำกว่าแผน Q1</th>
+                <th class="py-3 px-3 text-right">งบคงเหลือ</th>
+              </tr>
+            </thead>
+            <tbody id="deptTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- แท็บ 3: กราฟวิเคราะห์เปรียบเทียบแผน-ผล -->
+      <div id="tab-chart" class="p-6 hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <h3 class="font-bold text-slate-700 mb-3 text-center">เปรียบเทียบแผนไตรมาส 1 กับผลการใช้จ่ายจริง รายหน่วยงาน</h3>
+            <canvas id="deptChart" height="260"></canvas>
+          </div>
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <h3 class="font-bold text-slate-700 mb-3 text-center">สัดส่วนสถานะงบประมาณภาพรวม (GFMIS)</h3>
+            <div class="max-w-xs mx-auto">
+              <canvas id="summaryDoughnut" height="240"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // ข้อมูลตั้งต้นจากชีต "GFMIS 70" ในไฟล์ เร่งรัดเบิกจ่าย 70 รวมแผน แก้ไข.xlsx
+    let gfmisData = [
+      { code: "P1.1", budgetCode: "07011300001003110000", name: "งบบุคลากร", net: 1285560, po: 0, disbursed: 545760, remain: 739800 },
+      { code: "P1.1", budgetCode: "07011142002002000000", name: "เงินสมทบประกันสังคม งบดำเนินงาน", net: 57750, po: 0, disbursed: 23385, remain: 34365 },
+      { code: "P 1.1.1", budgetCode: "-", name: "กิจกรรมผลิตและขยายพืชพันธุ์ดีเพื่อเพิ่มประสิทธิภาพการผลิตและเพิ่มรับความมั่นคงทางด้านอาหาร", net: 10000, po: 0, disbursed: 0, remain: 10000 },
+      { code: "P1.2.1", budgetCode: "07011152010002000000", name: "กิจกรรมส่งเสริมการจัดการสุขภาพพืชเพื่อเพิ่มประสิทธิภาพการผลิตสินค้าเกษตร", net: 189900, po: 44500, disbursed: 28500, remain: 116900 },
+      { code: "P2.2.1", budgetCode: "-", name: "กิจกรรมประยุกต์ใช้เทคโนโลยีภูมิสารสนเทศเพื่อเพิ่มประสิทธิภาพการพยากรณ์ผลผลิตสินค้าเกษตร", net: 59235, po: 0, disbursed: 8700, remain: 50535 },
+      { code: "P2.3.1", budgetCode: "07011152013002000000", name: "กิจกรรมพัฒนาคุณภาพมาตรฐานสินค้าเกษตรในแปลงใหญ่", net: 1122430, po: 120000, disbursed: 133741, remain: 868689 },
+      { code: "P2.4.1", budgetCode: "-", name: "กิจกรรมส่งเสริมการขยายผลเทคโนโลยีและนวัตกรรมเกษตรที่เหมาะสมเชิงพื้นที่", net: 27460, po: 0, disbursed: 5600, remain: 21860 },
+      { code: "P2.5.1", budgetCode: "07011152020002000000", name: "กิจกรรมพัฒนาภูมิปัญญาท้องถิ่นและนวัตกรรมด้านการเกษตรเพื่อเสริมสร้างอัตลักษณ์พื้นถิ่น", net: 324700, po: 0, disbursed: 51010, remain: 273690 },
+      { code: "P2.7.1", budgetCode: "07011152023002000000", name: "กิจกรรมตลาดเกษตรกร", net: 31000, po: 0, disbursed: 7800, remain: 23200 },
+      { code: "P2.8.1", budgetCode: "07011152024002000000", name: "กิจกรรมส่งเสริมและพัฒนาผู้ประกอบการวิสาหกิจชุมชน", net: 226425, po: 0, disbursed: 48840, remain: 177585 },
+      { code: "P 2.9.1", budgetCode: "07011152037002000000", name: "กิจกรรมส่งเสริมและพัฒนาเพื่อเข้าสู่ห่วงโซ่อุปทานและบริการมูลค่าสูง", net: 217230, po: 0, disbursed: 19735, remain: 197495 },
+      { code: "P 2.10.1", budgetCode: "-", name: "กิจกรรมยกระดับสินค้าเกษตรมูลค่าสูง", net: 30000, po: 0, disbursed: 13272, remain: 16728 },
+      { code: "-", budgetCode: "07011300001003110052", name: "ปรับปรุงอาคาร สำนักงานเกษตรอำเภอบ้านค่าย ตำบลบางบุตร อำเภอบ้านค่าย จังหวัดระยอง 1 แห่ง", net: 420000, po: 0, disbursed: 0, remain: 420000 },
+      { code: "P3.1.1", budgetCode: "07011302001002000000", name: "กิจกรรมการพัฒนาเกษตรกร", net: 1098797, po: 63298.5, disbursed: 325594.43, remain: 709904.07 },
+      { code: "P4.2.1", budgetCode: "07011382018002000000", name: "กิจกรรมการขยายผลแปลงต้นแบบการใช้น้ำอย่างรู้คุณค่าในโครงการอันเนื่องมาจากพระราชดำริ", net: 115200, po: 20000, disbursed: 30414, remain: 64786 },
+      { code: "P5.2.1", budgetCode: "07011422007002000000", name: "กิจกรรมพัฒนาเกษตรกรเพื่อให้บริการทางการเกษตร", net: 5200, po: 0, disbursed: 0, remain: 5200 },
+      { code: "P5.3.1", budgetCode: "07011422008002000000", name: "กิจกรรมพัฒนาเกษตรกรปราดเปรื่องและเกษตรกรรุ่นใหม่ (Smart Farmer & Young Smart Farmer)", net: 181400, po: 0, disbursed: 41520, remain: 139880 },
+      { code: "P5.4.1", budgetCode: "07011422015002000000", name: "กิจกรรมศูนย์เรียนรู้การเพิ่มประสิทธิภาพการผลิตสินค้าเกษตร", net: 167600, po: 0, disbursed: 20674, remain: 146926 },
+      { code: "P5.5.1", budgetCode: "07011422029002000000", name: "กิจกรรมสร้างความเข้มแข็งกลุ่มการผลิตด้านการเกษตร", net: 135710, po: 0, disbursed: 18000, remain: 117710 },
+      { code: "P6.1.1", budgetCode: "-", name: "กิจกรรมส่งเสริมและพัฒนาอาชีพเพื่อแก้ไขปัญหาที่ดินทำกินของเกษตรกร", net: 131400, po: 0, disbursed: 0, remain: 131400 },
+      { code: "P7.1.1", budgetCode: "07011522012002000000", name: "กิจกรรมส่งเสริมการเกษตรที่เป็นมิตรกับสิ่งแวดล้อม", net: 62800, po: 0, disbursed: 8316, remain: 54484 }
+    ];
+
+    // ข้อมูลตั้งต้นจากชีต "ผลการเบิกจ่าย 28"
+    let deptData = [
+      { no: 1, name: "กลุ่มยุทธศาสตร์และสารสนเทศ", budget: 119610, planQ1: 83650, spent: 24450, pct: 20.44, remain: 95160, underPlan: 59200 },
+      { no: 2, name: "กลุ่มส่งเสริมและพัฒนาการผลิต", budget: 506160, planQ1: 299170, spent: 41610, pct: 8.22, remain: 464550, underPlan: 257560 },
+      { no: 3, name: "กลุ่มส่งเสริมและพัฒนาเกษตรกร", budget: 282005, planQ1: 78540, spent: 48805, pct: 17.31, remain: 233200, underPlan: 29735 },
+      { no: 4, name: "กลุ่มอารักขาพืช", budget: 69700, planQ1: 32600, spent: 21500, pct: 30.85, remain: 48200, underPlan: 11100 },
+      { no: 5, name: "สำนักงานเกษตรอำเภอแกลง", budget: 206166, planQ1: 82600, spent: 37000, pct: 17.95, remain: 169166, underPlan: 45600 },
+      { no: 6, name: "สำนักงานเกษตรอำเภอเขาชะเมา", budget: 283653, planQ1: 204380, spent: 136250, pct: 48.03, remain: 147403, underPlan: 68130 },
+      { no: 7, name: "สำนักงานเกษตรอำเภอนิคมพัฒนา", budget: 63631, planQ1: 34730, spent: 19000, pct: 29.86, remain: 44631, underPlan: 15730 },
+      { no: 8, name: "สำนักงานเกษตรอำเภอบ้านค่าย", budget: 54225, planQ1: 30580, spent: 20730, pct: 38.23, remain: 33495, underPlan: 9850 },
+      { no: 9, name: "สำนักงานเกษตรอำเภอบ้านฉาง", budget: 62010, planQ1: 39825, spent: 8000, pct: 12.90, remain: 54010, underPlan: 31825 },
+      { no: 10, name: "สำนักงานเกษตรอำเภอปลวกแดง", budget: 199926, planQ1: 133625, spent: 25025, pct: 12.52, remain: 174901, underPlan: 108600 },
+      { no: 11, name: "สำนักงานเกษตรอำเภอเมืองระยอง", budget: 170594, planQ1: 155655, spent: 71100, pct: 41.68, remain: 99494, underPlan: 84555 },
+      { no: 12, name: "สำนักงานเกษตรอำเภอวังจันทร์", budget: 90420, planQ1: 53955, spent: 8000, pct: 8.85, remain: 82420, underPlan: 45955 }
+    ];
+
+    const fmt = (num) => Number(num || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const numVal = (v) => {
+      if (v === null || v === undefined || v === '') return 0;
+      const n = parseFloat(String(v).replace(/,/g, ''));
+      return isNaN(n) ? 0 : n;
+    };
+
+    let deptChartInstance = null;
+    let doughnutChartInstance = null;
+
+    function renderAll() {
+      updateKPIs();
+      renderGfmisTable();
+      renderDeptTable();
+      renderCharts();
+    }
+
+    function updateKPIs() {
+      const totalNet = gfmisData.reduce((s, r) => s + r.net, 0);
+      const totalPo = gfmisData.reduce((s, r) => s + r.po, 0);
+      const totalDisb = gfmisData.reduce((s, r) => s + r.disbursed, 0);
+      const totalRemain = gfmisData.reduce((s, r) => s + r.remain, 0);
+      const totalUsed = totalPo + totalDisb;
+
+      const pctDisb = totalNet ? (totalDisb / totalNet * 100).toFixed(2) : "0.00";
+      const pctUsed = totalNet ? (totalUsed / totalNet * 100).toFixed(2) : "0.00";
+      const pctRemain = totalNet ? (totalRemain / totalNet * 100).toFixed(2) : "0.00";
+
+      document.getElementById('kpiTotalBudget').textContent = `${fmt(totalNet)} ฿`;
+      document.getElementById('kpiDisbursed').textContent = `${fmt(totalDisb)} ฿`;
+      document.getElementById('kpiDisbursedPct').textContent = `คิดเป็นร้อยละ ${pctDisb}%`;
+      document.getElementById('kpiCommitted').textContent = `${fmt(totalUsed)} ฿`;
+      document.getElementById('kpiCommittedPct').textContent = `คิดเป็นร้อยละ ${pctUsed}% (ใบสั่งซื้อ/PO: ${fmt(totalPo)} ฿)`;
+      document.getElementById('kpiRemaining').textContent = `${fmt(totalRemain)} ฿`;
+      document.getElementById('kpiRemainingPct').textContent = `คงเหลือรอการก่อหนี้/เบิกจ่าย ${pctRemain}%`;
+    }
+
+    function renderGfmisTable() {
+      const query = document.getElementById('searchProject').value.toLowerCase();
+      const statusFilter = document.getElementById('filterStatus').value;
+      const tbody = document.getElementById('gfmisTableBody');
+      tbody.innerHTML = '';
+
+      gfmisData.forEach(item => {
+        const usedPct = item.net > 0 ? ((item.disbursed + item.po) / item.net) * 100 : 0;
+        const matchText = `${item.code} ${item.budgetCode} ${item.name}`.toLowerCase().includes(query);
+        if (!matchText) return;
+        if (statusFilter === 'zero' && usedPct > 0) return;
+        if (statusFilter === 'low' && (usedPct === 0 || usedPct >= 30)) return;
+        if (statusFilter === 'high' && usedPct < 30) return;
+
+        const barColor = usedPct >= 50 ? 'bg-emerald-600' : usedPct > 0 ? 'bg-amber-500' : 'bg-rose-400';
+
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-slate-50 transition";
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 font-semibold text-green-800 whitespace-nowrap">${item.code || '-'}</td>
+          <td class="py-2.5 px-3 text-xs text-slate-500 font-mono">${item.budgetCode || '-'}</td>
+          <td class="py-2.5 px-3">${item.name}</td>
+          <td class="py-2.5 px-3 text-right font-medium">${fmt(item.net)}</td>
+          <td class="py-2.5 px-3 text-right text-blue-700">${fmt(item.po)}</td>
+          <td class="py-2.5 px-3 text-right text-emerald-700 font-semibold">${fmt(item.disbursed)}</td>
+          <td class="py-2.5 px-3 text-right text-slate-700">${fmt(item.remain)}</td>
+          <td class="py-2.5 px-3 w-36">
+            <div class="flex items-center gap-2">
+              <div class="w-full bg-slate-200 rounded-full h-2">
+                <div class="${barColor} h-2 rounded-full" style="width: ${Math.min(usedPct, 100)}%"></div>
+              </div>
+              <span class="text-xs font-semibold w-12 text-right">${usedPct.toFixed(1)}%</span>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderDeptTable() {
+      const tbody = document.getElementById('deptTableBody');
+      tbody.innerHTML = '';
+
+      deptData.forEach(d => {
+        const badgeColor = d.pct >= 30 ? 'bg-emerald-100 text-emerald-800' : d.pct >= 15 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800';
+        const tr = document.createElement('tr');
+        tr.className = "hover:bg-slate-50";
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 text-center text-slate-500">${d.no}</td>
+          <td class="py-2.5 px-3 font-medium">${d.name}</td>
+          <td class="py-2.5 px-3 text-right">${fmt(d.budget)}</td>
+          <td class="py-2.5 px-3 text-right text-slate-600">${fmt(d.planQ1)}</td>
+          <td class="py-2.5 px-3 text-right font-semibold text-emerald-700">${fmt(d.spent)}</td>
+          <td class="py-2.5 px-3 text-right">
+            <span class="px-2 py-0.5 rounded-full text-xs font-bold ${badgeColor}">${d.pct.toFixed(2)}%</span>
+          </td>
+          <td class="py-2.5 px-3 text-right text-rose-600 font-medium">${fmt(d.underPlan)}</td>
+          <td class="py-2.5 px-3 text-right">${fmt(d.remain)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderCharts() {
+      if (deptChartInstance) deptChartInstance.destroy();
+      if (doughnutChartInstance) doughnutChartInstance.destroy();
+
+      const ctx1 = document.getElementById('deptChart').getContext('2d');
+      deptChartInstance = new Chart(ctx1, {
+        type: 'bar',
+        data: {
+          labels: deptData.map(d => d.name.replace('สำนักงานเกษตรอำเภอ', 'อ.').replace('กลุ่ม', 'ก.')),
+          datasets: [
+            { label: 'แผนไตรมาส 1', data: deptData.map(d => d.planQ1), backgroundColor: '#93c5fd' },
+            { label: 'ผลใช้จ่ายจริง (PO + เบิกจ่าย)', data: deptData.map(d => d.spent), backgroundColor: '#15803d' }
+          ]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+      });
+
+      const totalPo = gfmisData.reduce((s, r) => s + r.po, 0);
+      const totalDisb = gfmisData.reduce((s, r) => s + r.disbursed, 0);
+      const totalRemain = gfmisData.reduce((s, r) => s + r.remain, 0);
+
+      const ctx2 = document.getElementById('summaryDoughnut').getContext('2d');
+      doughnutChartInstance = new Chart(ctx2, {
+        type: 'doughnut',
+        data: {
+          labels: ['เบิกจ่ายแล้ว', 'ใบสั่งซื้อ/สัญญา (PO)', 'งบคงเหลือ'],
+          datasets: [{
+            data: [totalDisb, totalPo, totalRemain],
+            backgroundColor: ['#15803d', '#2563eb', '#e2e8f0']
+          }]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+      });
+    }
+
+    function switchTab(tabId) {
+      ['tab-gfmis', 'tab-dept', 'tab-chart'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+        document.getElementById('btn-' + id).classList.remove('tab-active');
+        document.getElementById('btn-' + id).classList.add('text-slate-600');
+      });
+      document.getElementById(tabId).classList.remove('hidden');
+      document.getElementById('btn-' + tabId).classList.add('tab-active');
+      document.getElementById('btn-' + tabId).classList.remove('text-slate-600');
+    }
+
+    // อ่านไฟล์ Excel ที่ผู้ใช้อัปโหลดเพื่ออัปเดตข้อมูลทันที
+    document.getElementById('excelInput').addEventListener('change', function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        const data = new Uint8Array(evt.target.result);
+        const workbook = XLSX.read(data, { type: 'array' });
+
+        if (workbook.Sheets['GFMIS 70']) {
+          const rows = XLSX.utils.sheet_to_json(workbook.Sheets['GFMIS 70'], { header: 1 });
+          const parsedGfmis = [];
+          for (let i = 4; i < rows.length; i++) {
+            const r = rows[i];
+            if (!r || !r[2]) continue;
+            if (String(r[0]).includes('**') || String(r[2]).includes('ยอดรวมสุทธิ') || String(r[2]).trim() === 'GFMIS') break;
+            const net = numVal(r[3]);
+            const po = numVal(r[4]);
+            const disbursed = numVal(r[5]);
+            const remain = numVal(r[6]);
+            if (net > 0 || po > 0 || disbursed > 0) {
+              parsedGfmis.push({
+                code: r[0] || '-',
+                budgetCode: r[1] ? String(r[1]).replace(/^'/, '') : '-',
+                name: String(r[2]).trim(),
+                net, po, disbursed,
+                remain: remain || Math.max(0, net - po - disbursed)
+              });
+            }
+          }
+          if (parsedGfmis.length > 0) gfmisData = parsedGfmis;
+        }
+
+        if (workbook.Sheets['ผลการเบิกจ่าย 28']) {
+          const rows2 = XLSX.utils.sheet_to_json(workbook.Sheets['ผลการเบิกจ่าย 28'], { header: 1 });
+          const parsedDept = [];
+          for (let i = 5; i < 18; i++) {
+            const r = rows2[i];
+            if (!r || !r[1] || String(r[1]).includes('รวม')) continue;
+            parsedDept.push({
+              no: r[0] || parsedDept.length + 1,
+              name: String(r[1]).trim(),
+              budget: numVal(r[2]),
+              planQ1: numVal(r[3]),
+              spent: numVal(r[5]),
+              pct: numVal(r[6]),
+              remain: numVal(r[7]),
+              underPlan: numVal(r[8])
+            });
+          }
+          if (parsedDept.length > 0) deptData = parsedDept;
+        }
+
+        renderAll();
+        const now = new Date().toLocaleString('th-TH');
+        document.getElementById('statusBanner').className = "bg-emerald-50 border border-emerald-300 text-emerald-900 px-4 py-2.5 rounded-lg text-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2";
+        document.getElementById('statusBanner').firstElementChild.innerHTML = `✅ อัปเดตข้อมูลสำเร็จจากไฟล์ <b>${file.name}</b> เรียบร้อยแล้ว`;
+        document.getElementById('lastUpdated').textContent = `อัปเดตเมื่อ: ${now}`;
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    // ส่งออกรายงานสรุปเป็นไฟล์ Excel
+    document.getElementById('exportBtn').addEventListener('click', function() {
+      const wb = XLSX.utils.book_new();
+      const ws1 = XLSX.utils.json_to_sheet(gfmisData.map(r => ({
+        'รหัสย่อ': r.code,
+        'รหัสงบประมาณ': r.budgetCode,
+        'โครงการ/กิจกรรม': r.name,
+        'งบสุทธิ (บาท)': r.net,
+        'ใบสั่งซื้อ/PO (บาท)': r.po,
+        'เบิกจ่ายแล้ว (บาท)': r.disbursed,
+        'คงเหลือ (บาท)': r.remain,
+        'ร้อยละใช้จ่าย': r.net ? Number(((r.po + r.disbursed) / r.net * 100).toFixed(2)) : 0
+      })));
+      const ws2 = XLSX.utils.json_to_sheet(deptData.map(d => ({
+        'ลำดับ': d.no,
+        'หน่วยงาน': d.name,
+        'งบที่ได้รับ (บาท)': d.budget,
+        'แผนไตรมาส 1 (บาท)': d.planQ1,
+        'ผลใช้จ่าย (บาท)': d.spent,
+        'ร้อยละใช้จ่าย': d.pct,
+        'ต่ำกว่าแผน Q1 (บาท)': d.underPlan,
+        'คงเหลือ (บาท)': d.remain
+      })));
+      XLSX.utils.book_append_sheet(wb, ws1, 'สรุปภาพรวม_GFMIS');
+      XLSX.utils.book_append_sheet(wb, ws2, 'สรุปรายหน่วยงาน');
+      XLSX.writeFile(wb, 'รายงานติดตามการเบิกจ่ายงบประมาณ_สรุปผล.xlsx');
+    });
+
+    document.getElementById('searchProject').addEventListener('input', renderGfmisTable);
+    document.getElementById('filterStatus').addEventListener('change', renderGfmisTable);
+
+    renderAll();
+  </script>
+</body>
+</html>
